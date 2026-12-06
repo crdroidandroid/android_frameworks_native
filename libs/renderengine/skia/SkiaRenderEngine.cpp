@@ -51,6 +51,7 @@
 #include <SkString.h>
 #include <SkSurface.h>
 #include <SkTileMode.h>
+#include <android-base/properties.h>
 #include <android-base/stringprintf.h>
 #include <android/ipcrenderbuffer/RenderBufferHelpers.h>
 #include <common/FlagManager.h>
@@ -806,6 +807,46 @@ void SkiaRenderEngine::initCanvas(SkCanvas* canvas, const DisplaySettings& displ
     canvas->translate(-display.clip.left, -display.clip.top);
 }
 
+static constexpr float kReducedBackdropScale = 0.5f;
+// Weaker blurs could let backdrop details shimmer through.
+static constexpr uint32_t kReducedBackdropMinBlurRadius = 20;
+
+static bool reducedBlurBackdropEnabled() {
+#if defined(__BIONIC__)
+    static base::CachedBoolProperty enabled("debug.renderengine.reduced_blur_backdrop");
+    return enabled.Get(true);
+#else
+    return true;
+#endif
+}
+
+// Layers behind `layer` may be drawn at reduced resolution if its plain blur covers the output.
+bool SkiaRenderEngine::canDrawBackdropReduced(const LayerSettings& layer,
+                                              const DisplaySettings& display,
+                                              SkCanvas* dstCanvas) {
+    if (!reducedBlurBackdropEnabled() || CC_UNLIKELY(mCapture->isCaptureRunning()) ||
+        !mBlurFilter->supportsScaledInput() || !mBlurFilter->drawsPlainBlur()) {
+        return false;
+    }
+    if (layer.backgroundBlurRadius < kReducedBackdropMinBlurRadius ||
+        layer.backgroundBlurRadius < mBlurFilter->getMaxCrossFadeRadius() ||
+        !layer.blurRegions.empty() || layer.postProcessEffect) {
+        return false;
+    }
+
+    SkAutoCanvasRestore autoRestore(dstCanvas, true);
+    initCanvas(dstCanvas, display);
+    dstCanvas->concat(getSkM44(layer.geometry.positionTransform).asM33());
+    const auto [bounds, roundRectClip] =
+            getBoundsAndClip(layer.geometry.boundaries, layer.geometry.roundedCornersCrop,
+                             layer.geometry.roundedCornersRadii);
+    const SkMatrix& matrix = dstCanvas->getTotalMatrix();
+    if (!bounds.isRect() || !roundRectClip.isEmpty() || !matrix.rectStaysRect()) {
+        return false;
+    }
+    return matrix.mapRect(bounds.rect()).contains(SkRect::Make(dstCanvas->getDeviceClipBounds()));
+}
+
 class AutoSaveRestore {
 public:
     AutoSaveRestore(SkCanvas* canvas) : mCanvas(canvas) { mSaveCount = canvas->save(); }
@@ -980,6 +1021,7 @@ void SkiaRenderEngine::drawLayersInternal(
     SkCanvas* canvas = dstCanvas;
     SkiaCapture::OffscreenState offscreenCaptureState;
     const LayerSettings* blurCompositionLayer = nullptr;
+    float backdropScale = 1.0f;
     if (mBlurFilter) {
         bool requiresCompositionLayer = false;
         bool hasBlur = false;
@@ -987,6 +1029,24 @@ void SkiaRenderEngine::drawLayersInternal(
             // if the layer doesn't have blur or it is not visible then continue
             if (!layerSamplesBehind(layer, ctModifiesAlpha)) {
                 continue;
+            }
+            // Backdrop fully overwritten by the blur: render it straight to a low-res blur input.
+            if (!hasBlur && canDrawBackdropReduced(layer, display, dstCanvas)) {
+                const SkImageInfo& dstInfo = dstSurface->imageInfo();
+                const int width = std::max(1, static_cast<int>(std::ceil(
+                                                      dstInfo.width() * kReducedBackdropScale)));
+                const int height = std::max(1, static_cast<int>(std::ceil(
+                                                       dstInfo.height() * kReducedBackdropScale)));
+                sk_sp<SkSurface> backdrop = dstSurface->makeSurface(dstInfo.makeWH(width, height));
+                if (backdrop) {
+                    SFTRACE_NAME("ReducedBlurBackdrop");
+                    activeSurface = std::move(backdrop);
+                    canvas = activeSurface->getCanvas();
+                    blurCompositionLayer = &layer;
+                    backdropScale = kReducedBackdropScale;
+                    hasBlur = true;
+                    break;
+                }
             }
             hasBlur = true;
             if (layer.postProcessEffect &&
@@ -1031,6 +1091,10 @@ void SkiaRenderEngine::drawLayersInternal(
 
     // Clear the entire canvas with a transparent black to prevent ghost images.
     canvas->clear(SK_ColorTRANSPARENT);
+    if (backdropScale != 1.0f) {
+        dstCanvas->clear(SK_ColorTRANSPARENT);
+        canvas->scale(backdropScale, backdropScale);
+    }
     initCanvas(canvas, display);
 
     if (kPrintLayerSettings) {
@@ -1044,17 +1108,20 @@ void SkiaRenderEngine::drawLayersInternal(
         }
 
         sk_sp<SkImage> blurInput;
+        float blurInputScale = 1.0f;
         if (blurCompositionLayer == &layer) {
             LOG_THREAD_STATE_AND_CRASH_IF(activeSurface == dstSurface);
             LOG_THREAD_STATE_AND_CRASH_IF(canvas == dstCanvas);
 
             blurInput = activeSurface->makeTemporaryImage();
+            blurInputScale = backdropScale;
 
             // blit the offscreen framebuffer into the destination AHB. This ensures that
             // even if the blurred image does not cover the screen (for example, during
             // a rotation animation, or if blur regions are used), the entire screen is
             // initialized.
-            if (layer.blurRegions.size() || FlagManager::getInstance().restore_blur_step()) {
+            if (backdropScale == 1.0f &&
+                (layer.blurRegions.size() || FlagManager::getInstance().restore_blur_step())) {
                 SkPaint paint;
                 paint.setBlendMode(SkBlendMode::kSrc);
                 if (CC_UNLIKELY(mCapture->isCaptureRunning())) {
@@ -1072,8 +1139,9 @@ void SkiaRenderEngine::drawLayersInternal(
 
             LOG_THREAD_STATE_AND_CRASH_IF(activeSurface->getCanvas()->getSaveCount() !=
                                           dstSurface->getCanvas()->getSaveCount());
-            LOG_THREAD_STATE_AND_CRASH_IF(activeSurface->getCanvas()->getTotalMatrix() !=
-                                          dstSurface->getCanvas()->getTotalMatrix());
+            LOG_THREAD_STATE_AND_CRASH_IF(backdropScale == 1.0f &&
+                                          activeSurface->getCanvas()->getTotalMatrix() !=
+                                                  dstSurface->getCanvas()->getTotalMatrix());
 
             // assign dstSurface to activeSurface
             activeSurface = dstSurface;
@@ -1152,10 +1220,12 @@ void SkiaRenderEngine::drawLayersInternal(
                     // Result is only valid until the next call to generateTemporaryImage (for a
                     // given BlurFilter). Safe to invalidate after all desired drawBlurRegion
                     // invocations have been made for a particular blurred SkImage.
+                    mBlurFilter->setInputImageScale(blurInputScale);
                     temporaryBlurredImage =
                             mBlurFilter->generateTemporaryImage(context, display,
                                                                 layer.backgroundBlurRadius,
                                                                 blurInput, blurRect);
+                    mBlurFilter->setInputImageScale(1.0f);
 
                     // Only the shade's backdrop is Liquid Glass; any other window blur, such as
                     // home's wallpaper blur while an app closes, stays a plain blur.

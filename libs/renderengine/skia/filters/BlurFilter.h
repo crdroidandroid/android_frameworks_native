@@ -77,6 +77,17 @@ public:
         return true;
     }
 
+    // Whether generateTemporaryImage() honours setInputImageScale().
+    virtual bool supportsScaledInput() const { return false; }
+
+    // Scale of the blur input relative to blurRect's coordinates.
+    void setInputImageScale(float scale) { mInputImageScale = scale; }
+
+    bool drawsPlainBlur() const { return !mLiquidGlass; }
+
+protected:
+    float mInputImageScale = 1.0f;
+
 private:
     // To avoid downscaling artifacts, we interpolate the blurred fbo with the full composited
     // image, up to this radius.

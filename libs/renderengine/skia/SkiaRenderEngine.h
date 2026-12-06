@@ -185,6 +185,8 @@ private:
     std::shared_ptr<AutoBackendTexture::LocalRef> getOrCreateBackendTexture(
             const sp<GraphicBuffer>& buffer, bool isOutputBuffer) REQUIRES(mRenderingMutex);
     void initCanvas(SkCanvas* canvas, const DisplaySettings& display);
+    bool canDrawBackdropReduced(const LayerSettings& layer, const DisplaySettings& display,
+                                SkCanvas* dstCanvas);
     void drawShadow(SkCanvas* canvas, const SkRRect& casterRRect,
                     const ShadowSettings& shadowSettings);
     void drawLayersInternal(const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,

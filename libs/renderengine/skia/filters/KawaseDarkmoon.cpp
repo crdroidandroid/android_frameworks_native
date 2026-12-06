@@ -280,9 +280,12 @@ sk_sp<SkImage> KawaseDarkmoon::generateTemporaryImage(SkiaGpuContext* context,
     // First pass: 4x down-sample from the input.
     {
         // Skia's local matrix maps shader space -> destination, hence translate-then-scale.
-        SkMatrix blurMatrix = SkMatrix::Translate(-blurRect.fLeft, -blurRect.fTop);
+        const float inputScale = mInputImageScale > 0.0f ? mInputImageScale : 1.0f;
+        SkMatrix blurMatrix = SkMatrix::Scale(1.0f / inputScale, 1.0f / inputScale);
+        blurMatrix.postTranslate(-blurRect.fLeft, -blurRect.fTop);
         blurMatrix.postScale(kInputScale, kInputScale);
-        const SkRect inputClamp = SkRect::Make(targetBlurRect);
+        const SkRect inputClamp = SkMatrix::Scale(inputScale, inputScale)
+                                          .mapRect(SkRect::Make(targetBlurRect));
         const bool clampInput = isOversized(surfaces[0], contentSizes[0]);
         blurInto(surfaces[0], contentSizes[0],
                  input->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, kLinearSampling),
