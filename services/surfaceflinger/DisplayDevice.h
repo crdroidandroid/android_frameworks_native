@@ -223,8 +223,8 @@ public:
     // Enables an overlay to be displayed with the current refresh rate
     // TODO(b/241285876): Move overlay to DisplayModeController.
     void enableRefreshRateOverlay(bool enable, bool setByHwc, Fps refreshRate, Fps renderFps,
-                                  bool showSpinner, bool showRenderRate, bool showInMiddle)
-            REQUIRES(kMainThreadContext);
+                                  bool showSpinner, bool showRenderRate, bool showInMiddle,
+                                  bool setByNode = false) REQUIRES(kMainThreadContext);
     void updateRefreshRateOverlayRate(Fps refreshRate, Fps renderFps, bool setByHwc = false);
     bool isRefreshRateOverlayEnabled() const { return mRefreshRateOverlay != nullptr; }
     void animateRefreshRateOverlay();

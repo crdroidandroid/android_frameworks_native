@@ -29,7 +29,7 @@ auto RefreshRateOverlay::draw(int refreshRate, int renderFps, bool idle, SkColor
                               ui::Transform::RotationFlags rotation, ftl::Flags<Features> features)
         -> Buffers {
     const size_t loopCount = features.test(Features::Spinner) ? 6 : 1;
-    const bool isSetByHwc = features.test(Features::SetByHwc);
+    const bool isSetByHwc = features.test(Features::SetByHwc) || features.test(Features::SetByNode);
 
     Buffers buffers;
     buffers.reserve(loopCount);
@@ -320,7 +320,7 @@ SurfaceComposerClient::Transaction RefreshRateOverlay::createTransaction() const
     const sp<SurfaceControl>& surface = mSurfaceControl->get();
 
     SurfaceComposerClient::Transaction transaction;
-    if (isSetByHwc()) {
+    if (mFeatures.test(Features::SetByHwc)) {
         transaction.setFlags(surface, layer_state_t::eLayerIsRefreshRateIndicator,
                              layer_state_t::eLayerIsRefreshRateIndicator);
         // Disable overlay layer caching when refresh rate is updated by the HWC.

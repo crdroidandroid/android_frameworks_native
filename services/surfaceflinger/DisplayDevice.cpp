@@ -419,7 +419,7 @@ void DisplayDevice::updateHdrSdrRatioOverlayRatio(float currentHdrSdrRatio) {
 
 void DisplayDevice::enableRefreshRateOverlay(bool enable, bool setByHwc, Fps refreshRate,
                                              Fps renderFps, bool showSpinner, bool showRenderRate,
-                                             bool showInMiddle) {
+                                             bool showInMiddle, bool setByNode) {
     if (!enable) {
         ALOGD("Disabling RefreshRateOverlay");
         mRefreshRateOverlay.reset();
@@ -442,6 +442,8 @@ void DisplayDevice::enableRefreshRateOverlay(bool enable, bool setByHwc, Fps ref
 
     if (setByHwc) {
         features |= RefreshRateOverlay::Features::SetByHwc;
+    } else if (setByNode) {
+        features |= RefreshRateOverlay::Features::SetByNode;
     }
 
     const auto fpsRange = mRefreshRateSelector->getGlobalSupportedRefreshRateRange();
@@ -449,7 +451,7 @@ void DisplayDevice::enableRefreshRateOverlay(bool enable, bool setByHwc, Fps ref
     if (mRefreshRateOverlay) {
         mRefreshRateOverlay->setLayerStack(getLayerStack());
         mRefreshRateOverlay->setViewport(getSize());
-        updateRefreshRateOverlayRate(refreshRate, renderFps, setByHwc);
+        updateRefreshRateOverlayRate(refreshRate, renderFps, setByHwc || setByNode);
     }
 }
 

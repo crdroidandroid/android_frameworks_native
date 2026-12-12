@@ -300,6 +300,7 @@ filegroup {
         "LayerFE.cpp",
         "LayerProtoHelper.cpp",
         "RefreshRateOverlay.cpp",
+        "RefreshRateOverlayNode.cpp",
         "RegionSamplingThread.cpp",
         "Scheduler/EventThread.cpp",
         "Scheduler/FrameRateOverrideMappings.cpp",

@@ -47,6 +47,7 @@ public:
         RenderRate = 1 << 1,
         ShowInMiddle = 1 << 2,
         SetByHwc = 1 << 3,
+        SetByNode = 1 << 4,
     };
 
     static std::unique_ptr<RefreshRateOverlay> create(FpsRange, ftl::Flags<Features>);
@@ -58,7 +59,9 @@ public:
     void changeRefreshRate(Fps, Fps);
     void changeRenderRate(Fps);
     void animate();
-    bool isSetByHwc() const { return mFeatures.test(RefreshRateOverlay::Features::SetByHwc); }
+    bool isSetByHwc() const {
+        return mFeatures.test(Features::SetByHwc) || mFeatures.test(Features::SetByNode);
+    }
     void onVrrIdle(bool idle);
 
     RefreshRateOverlay(ConstructorTag, FpsRange, ftl::Flags<Features>);
