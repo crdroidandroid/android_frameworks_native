@@ -1018,9 +1018,9 @@ compositionengine::OutputLayer* Output::findLayerRequestingBackgroundComposition
             return nullptr;
         }
 
-        // If RenderEngine cannot render protected content, we cannot blur.
-        if (compState->hasProtectedContent &&
-            !getCompositionEngine().getRenderEngine().supportsProtectedContent()) {
+        // Disable blurs when protected content is present to avoid forcing
+        // protected layers into slow protected-context GPU composition.
+        if (compState->hasProtectedContent) {
             return nullptr;
         }
         if (compState->isOpaque) {
@@ -1589,7 +1589,8 @@ std::vector<LayerFE::LayerSettings> Output::generateClientCompositionRequests(
             continue;
         }
 
-        disableBlursWholesale |= layerFEState->sidebandStream != nullptr;
+        disableBlursWholesale |=
+                layerFEState->sidebandStream != nullptr || layerFEState->hasProtectedContent;
         bool disableBlurForLayer = layer->getState().ignoreBlur || disableBlursWholesale;
 
         const bool clientComposition = layer->requiresClientComposition();
