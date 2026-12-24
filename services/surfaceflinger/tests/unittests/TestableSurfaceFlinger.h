@@ -315,8 +315,11 @@ public:
         LOG_ALWAYS_FATAL_IF(!displayIdOpt);
         const auto displayId = *displayIdOpt;
 
-        scheduler::FrameTargeter frameTargeter(displayId,
-                                               scheduler::Feature::kBackpressureGpuComposition);
+        scheduler::FrameTargeter
+                frameTargeter(displayId,
+                              scheduler::FeatureFlags(
+                                      scheduler::Feature::kBackpressureGpuComposition) |
+                                      scheduler::Feature::kPropagateBackpressure);
 
         frameTargeter.beginFrame({.frameBeginTime = frameTime,
                                   .vsyncId = vsyncId,

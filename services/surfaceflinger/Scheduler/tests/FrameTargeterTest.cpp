@@ -128,14 +128,17 @@ private:
 
 class FrameTargeterTest : public FrameTargeterTestBase {
 public:
-    FrameTargeterTest() : FrameTargeterTestBase(Feature::kBackpressureGpuComposition) {}
+    FrameTargeterTest()
+          : FrameTargeterTestBase(FeatureFlags(Feature::kBackpressureGpuComposition) |
+                                  Feature::kPropagateBackpressure) {}
 };
 
 class FrameTargeterWithExpectedPresentSupportTest : public FrameTargeterTestBase {
 public:
     FrameTargeterWithExpectedPresentSupportTest()
           : FrameTargeterTestBase(FeatureFlags(Feature::kBackpressureGpuComposition) |
-                                  Feature::kExpectedPresentTime) {}
+                                  Feature::kExpectedPresentTime |
+                                  Feature::kPropagateBackpressure) {}
 };
 
 TEST_F(FrameTargeterTest, targetsFrames) {
