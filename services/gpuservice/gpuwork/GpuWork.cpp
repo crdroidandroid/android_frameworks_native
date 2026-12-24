@@ -19,7 +19,6 @@
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
 #include "gpuwork/GpuWork.h"
-#include <sys/stat.h>
 
 #include <android-base/stringprintf.h>
 #include <binder/PermissionCache.h>
@@ -67,26 +66,21 @@ bool equalGpuIdUid(const android::gpuwork::GpuIdUid& l, const android::gpuwork::
 // Gets a BPF map from |mapPath|.
 template <class Key, class Value>
 bool getBpfMap(const char* mapPath, bpf::BpfMap<Key, Value>* out) {
-    struct stat st;
-    if (stat(mapPath, &st) != 0) {
+    errno = 0;
+
+    // BpfMap aborts if the kernel's map layout differs from ours, so check it first.
+    const base::unique_fd fd(bpf::mapRetrieveRO(mapPath));
+    if (!fd.ok()) {
+        ALOGW("Failed to open bpf map from %s [%d(%s)]", mapPath, errno, strerror(errno));
         return false;
     }
-
-    errno = 0;
-    base::unique_fd testFd(bpf::mapRetrieveRW(mapPath));
-    if (testFd < 0) {
-        testFd.reset(bpf::mapRetrieveRO(mapPath));
-    }
-
-    if (testFd < 0) {
+    const int keySize = bpf::bpfGetFdKeySize(fd);
+    const int valueSize = bpf::bpfGetFdValueSize(fd);
+    if (keySize != static_cast<int>(sizeof(Key)) || valueSize != static_cast<int>(sizeof(Value))) {
+        ALOGW("Incompatible bpf map %s: key size %d (want %zu), value size %d (want %zu)", mapPath,
+              keySize, sizeof(Key), valueSize, sizeof(Value));
         return false;
     }
-
-    testFd.reset();
-
-    usleep(10000);
-
-    errno = 0;
 
     // Note: BpfMap ctor calls abort() on failure, so use init() instead.
 
