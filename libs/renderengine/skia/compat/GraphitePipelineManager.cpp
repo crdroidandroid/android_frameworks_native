@@ -267,6 +267,7 @@ skgpu::graphite::PaintOptions BlurFilterMix(RuntimeEffectManager& effectManager)
     PaintOptions paintOptions;
     paintOptions.setShaders({ std::move(mix) });
     paintOptions.setBlendModes({ SkBlendMode::kSrc });
+    paintOptions.setDither(true);
     return paintOptions;
 }
 
