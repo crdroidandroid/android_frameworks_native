@@ -590,7 +590,7 @@ void EGLConsumer::onAbandonLocked() {
 
 EGLConsumer::EglImage::EglImage(sp<GraphicBuffer> graphicBuffer)
       : mGraphicBuffer(graphicBuffer), mEglImage(EGL_NO_IMAGE_KHR), mEglDisplay(EGL_NO_DISPLAY) {
-      mDataSpace = ui::Dataspace::UNKNOWN;  
+      mDataSpace = ui::Dataspace::UNKNOWN;
 }
 
 EGLConsumer::EglImage::~EglImage() {
@@ -639,7 +639,7 @@ status_t EGLConsumer::EglImage::createIfNeeded(EGLDisplay eglDisplay, bool force
               buffer->getPixelFormat());
         return UNKNOWN_ERROR;
     }
-    
+
     if (dataspaceChanged) {
         mDataSpace = dataspace;
     }
