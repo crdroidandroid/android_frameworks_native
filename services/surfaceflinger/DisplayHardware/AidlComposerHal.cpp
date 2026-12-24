@@ -304,7 +304,7 @@ AidlComposer::AidlComposer(std::shared_ptr<AidlIComposer> composer)
 AidlComposer::~AidlComposer() = default;
 
 bool AidlComposer::isLayerCommandBatchingEnabled() const {
-    return true;
+    return mLifecycleBatchCommandSupported;
 }
 
 bool AidlComposer::isSupported(OptionalFeature feature) const {
