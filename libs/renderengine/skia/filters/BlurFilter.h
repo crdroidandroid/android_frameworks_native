@@ -59,7 +59,8 @@ public:
      * @param blurAlpha alpha value applied to the effectRegion when the blur is drawn
      * @param blurRect bounds of the blurredImage translated into canvas coordinates
      * @param blurredImage down-sampled blurred content that was produced by the generate() method
-     * @param input original unblurred input that is used to crossfade with the blurredImage
+     * @param input original unblurred input that is used to crossfade with the blurredImage. May
+     * be null if blurRadius is at least getMaxCrossFadeRadius().
      */
     void drawBlurRegion(SkCanvas* canvas, const SkRRect& effectRegion,
                                 const uint32_t blurRadius, const float zoomScale,
@@ -84,6 +85,9 @@ public:
     void setInputImageScale(float scale) { mInputImageScale = scale; }
 
     bool drawsPlainBlur() const { return !mLiquidGlass; }
+
+    // Whether a rounded region of this material samples the unblurred input whatever its radius.
+    bool glassSamplesInput(int32_t material) const;
 
 protected:
     float mInputImageScale = 1.0f;

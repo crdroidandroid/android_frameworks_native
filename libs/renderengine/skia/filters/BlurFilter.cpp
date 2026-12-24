@@ -354,6 +354,10 @@ void BlurFilter::setDisplay(const std::string& namePlusId) {
     mLiquidGlass = mLiquidGlassEffect != nullptr && liquidGlassEnabledFor(namePlusId);
 }
 
+bool BlurFilter::glassSamplesInput(int32_t material) const {
+    return mLiquidGlass && material == 0 && !(mCosGlassEffect != nullptr && cosGlassStyle());
+}
+
 struct CosGlassLayers {
     SkV4 modes;
     SkV4 colors[4];
@@ -571,8 +575,10 @@ void BlurFilter::drawBlurRegion(SkCanvas* canvas, const SkRRect& effectRegion,
         const float radius = slab ? effectRegion.radii(SkRRect::kUpperLeft_Corner).fX : 0.0f;
         const float shortSide = std::min(rect.width(), rect.height());
         // The curved rim is as deep as the corner, but never past the middle of the glass.
-        const float band =
-                slab ? std::clamp(radius * tune("band", 0.6f), 6.0f, shortSide * 0.5f) : 1.0f;
+        const float band = slab
+                ? std::max(1.0f,
+                           std::min(std::max(radius * tune("band", 0.6f), 6.0f), shortSide * 0.5f))
+                : 1.0f;
         SkRuntimeShaderBuilder glass(mLiquidGlassEffect);
         glass.child("blurredInput") = blurShader;
         SkMatrix inputMatrix;

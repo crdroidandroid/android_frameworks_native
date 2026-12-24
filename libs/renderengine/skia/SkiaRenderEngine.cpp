@@ -74,6 +74,7 @@
 #include <ui/GraphicBuffer.h>
 #include <ui/HdrRenderTypeUtils.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -1022,6 +1023,14 @@ void SkiaRenderEngine::drawLayersInternal(
     SkiaCapture::OffscreenState offscreenCaptureState;
     const LayerSettings* blurCompositionLayer = nullptr;
     float backdropScale = 1.0f;
+    const auto glassSamplesInput = [this](const LayerSettings& layer) {
+        return std::any_of(layer.blurRegions.begin(), layer.blurRegions.end(),
+                           [this](const BlurRegion& region) {
+                               return region.blurRadius > 0 &&
+                                       mBlurFilter->glassSamplesInput(region.material) &&
+                                       !getBlurRRect(region).isRect();
+                           });
+    };
     if (mBlurFilter) {
         bool requiresCompositionLayer = false;
         bool hasBlur = false;
@@ -1061,6 +1070,9 @@ void SkiaRenderEngine::drawLayersInternal(
                 if (region.blurRadius < mBlurFilter->getMaxCrossFadeRadius()) {
                     requiresCompositionLayer = true;
                 }
+            }
+            if (glassSamplesInput(layer)) {
+                requiresCompositionLayer = true;
             }
             if (requiresCompositionLayer) {
                 activeSurface = dstSurface->makeSurface(dstSurface->imageInfo());
@@ -1109,12 +1121,15 @@ void SkiaRenderEngine::drawLayersInternal(
 
         sk_sp<SkImage> blurInput;
         float blurInputScale = 1.0f;
+        // Whether blurInput stays valid to sample while drawing to the destination.
+        bool blurInputIsCopy = false;
         if (blurCompositionLayer == &layer) {
             LOG_THREAD_STATE_AND_CRASH_IF(activeSurface == dstSurface);
             LOG_THREAD_STATE_AND_CRASH_IF(canvas == dstCanvas);
 
             blurInput = activeSurface->makeTemporaryImage();
             blurInputScale = backdropScale;
+            blurInputIsCopy = true;
 
             // blit the offscreen framebuffer into the destination AHB. This ensures that
             // even if the blurred image does not cover the screen (for example, during
@@ -1195,7 +1210,7 @@ void SkiaRenderEngine::drawLayersInternal(
                 // if multiple layers have blur, then we need to take a snapshot now because
                 // only the lowest layer will have blurImage populated earlier
                 if (!blurInput) {
-                    bool requiresCrossFadeWithBlurInput = false;
+                    bool requiresCrossFadeWithBlurInput = glassSamplesInput(layer);
                     if (layer.backgroundBlurRadius > 0 &&
                         layer.backgroundBlurRadius < mBlurFilter->getMaxCrossFadeRadius()) {
                         requiresCrossFadeWithBlurInput = true;
@@ -1210,10 +1225,17 @@ void SkiaRenderEngine::drawLayersInternal(
                         // make a copy of the surface to the image since we will be writing to the
                         // surface while sampling the blurInput.
                         blurInput = activeSurface->makeImageSnapshot();
+                        blurInputIsCopy = true;
                     } else {
                         blurInput = activeSurface->makeTemporaryImage();
                     }
                 }
+
+                const auto sharpInput = [&](uint32_t radius) -> sk_sp<SkImage> {
+                    return blurInputIsCopy || radius < mBlurFilter->getMaxCrossFadeRadius()
+                            ? blurInput
+                            : nullptr;
+                };
 
                 sk_sp<SkImage> temporaryBlurredImage = nullptr; // Might be reused by blur regions.
                 if (layer.backgroundBlurRadius > 0) {
@@ -1234,7 +1256,8 @@ void SkiaRenderEngine::drawLayersInternal(
                             layer.name.starts_with("VRI-NotificationShade#") ? 0 : -1;
                     mBlurFilter->drawBlurRegion(canvas, bounds, layer.backgroundBlurRadius,
                                                 layer.backgroundBlurScale, 1.0f, blurRect,
-                                                temporaryBlurredImage, blurInput, material);
+                                                temporaryBlurredImage,
+                                                sharpInput(layer.backgroundBlurRadius), material);
                 }
 
                 if (layer.blurRegions.size()) {
@@ -1260,12 +1283,13 @@ void SkiaRenderEngine::drawLayersInternal(
 
                     const auto drawRegion =
                             [this, canvas,
-                             &blurInput](const sk_sp<SkImage>& temporaryBlurredImage,
-                                         const SkRect& blurredRect, const BlurRegion& region) {
+                             &sharpInput](const sk_sp<SkImage>& temporaryBlurredImage,
+                                          const SkRect& blurredRect, const BlurRegion& region) {
                                 mBlurFilter->drawBlurRegion(canvas, getBlurRRect(region),
                                                             region.blurRadius, 1.0f, region.alpha,
                                                             blurredRect, temporaryBlurredImage,
-                                                            blurInput, region.material);
+                                                            sharpInput(region.blurRadius),
+                                                            region.material);
                             };
 
                     // Reuse existing temporaryBlurredImage from background blur for any regions
