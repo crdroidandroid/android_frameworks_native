@@ -107,6 +107,8 @@ public:
             return mTexture->getOrCreateSurface(dataspace, options);
         }
 
+        bool isOutputBuffer() const { return mTexture->mBackendTexture->isOutputBuffer(); }
+
         std::string toString() const { return mTexture->toString(); }
 
         DISALLOW_COPY_AND_ASSIGN(LocalRef);

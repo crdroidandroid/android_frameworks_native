@@ -585,16 +585,28 @@ void SkiaRenderEngine::unmapExternalTextureBuffer(sp<GraphicBuffer>&& buffer) {
 
 std::shared_ptr<AutoBackendTexture::LocalRef> SkiaRenderEngine::getOrCreateBackendTexture(
         const sp<GraphicBuffer>& buffer, bool isOutputBuffer) {
+    bool replaceCachedTexture = false;
     // Do not lookup the buffer in the cache for protected contexts
     if (!isProtected()) {
         if (const auto& it = mTextureCache.find(buffer->getId()); it != mTextureCache.end()) {
-            return it->second;
+            if (!isOutputBuffer || it->second->isOutputBuffer()) {
+                return it->second;
+            }
+            // The buffer was first mapped as read-only input and is now a render target.
+            ALOGW("Remapping buffer %" PRIu64 " as output (usage 0x%" PRIx64 ", %ux%u, format %d)",
+                  buffer->getId(), buffer->getUsage(), buffer->getWidth(),
+                  buffer->getHeight(), buffer->getPixelFormat());
+            replaceCachedTexture = true;
         }
     }
     std::unique_ptr<SkiaBackendTexture> backendTexture =
             getActiveContext()->makeBackendTexture(buffer->toAHardwareBuffer(), isOutputBuffer);
-    return std::make_shared<AutoBackendTexture::LocalRef>(std::move(backendTexture),
-                                                          mTextureCleanupMgr);
+    auto textureRef = std::make_shared<AutoBackendTexture::LocalRef>(std::move(backendTexture),
+                                                                    mTextureCleanupMgr);
+    if (replaceCachedTexture) {
+        mTextureCache[buffer->getId()] = textureRef;
+    }
+    return textureRef;
 }
 
 bool SkiaRenderEngine::canSkipPostRenderCleanup() const {
